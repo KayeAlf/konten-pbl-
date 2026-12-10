@@ -1,0 +1,48 @@
+# Sinkron otomatis: Google Sheets (dashboard) -> repo GitHub -> alat
+# Simpan file ini di repo konten-pbl- dengan nama: .github/workflows/sync-sheets.yml
+name: Sinkron dari Google Sheets
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # otomatis tiap 1 jam
+  workflow_dispatch:       # tombol "Run workflow" untuk sinkron manual
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unduh CSV dari Google Sheets
+        env:
+          BASE: https://docs.google.com/spreadsheets/d/e/2PACX-1vTvwOSMZ373XjUV-2RboTngKtKb0gTORv6b2_LlMljxPf4W0o5aJt4XtLTFGCeBow/pub
+          # Ganti dengan angka gid tiap tab (klik tab, lihat "#gid=" di alamat browser)
+          GID_HOME: "648225385"
+          GID_SCHOOL: "389745723"
+          GID_ANIMALS: "940508303"
+        run: |
+          set -e
+          curl -fsSL "$BASE?gid=$GID_HOME&single=true&output=csv"    -o home.tmp
+          curl -fsSL "$BASE?gid=$GID_SCHOOL&single=true&output=csv"  -o school.tmp
+          curl -fsSL "$BASE?gid=$GID_ANIMALS&single=true&output=csv" -o animals.tmp
+          for f in home school animals; do
+            if head -c 1 "$f.tmp" | grep -q '<'; then
+              echo "$f bukan CSV (cek gid / Publish to web)"; exit 1
+            fi
+            mv "$f.tmp" "$f.csv"
+          done
+
+      - name: Simpan ke repo kalau isinya berubah
+        run: |
+          git config user.name "sheets-sync"
+          git config user.email "actions@users.noreply.github.com"
+          git add home.csv school.csv animals.csv
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan"
+          else
+            git commit -m "Update konten dari Google Sheets"
+            git push
+          fi
